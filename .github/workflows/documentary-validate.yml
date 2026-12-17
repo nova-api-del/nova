@@ -1,0 +1,25 @@
+name: Documentary Studio - Validate Episode
+
+on:
+  workflow_dispatch:
+    inputs:
+      episode:
+        description: "Episode manifest path relative to documentary-studio/"
+        required: true
+        default: "episodes/001_anglerfish/episode.json"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate episode manifest
+        run: |
+          python documentary-studio/scripts/build_episode.py \
+            --episode "${{ inputs.episode }}" --validate-only
