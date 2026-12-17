@@ -31,8 +31,10 @@ jobs:
         run: python documentary-studio/scripts/build_preview.py
       - name: Validate MP4
         run: |
-          test -s output/deep-unknown-preview/DEEP_UNKNOWN_Anglerfish_Cinematic_Preview.mp4
-          ffprobe -v error -show_entries format=duration -of json output/deep-unknown-preview/DEEP_UNKNOWN_Anglerfish_Cinematic_Preview.mp4
+          VIDEO="output/deep-unknown-preview/DEEP_UNKNOWN_Anglerfish_Cinematic_Preview.mp4"
+          test -s "$VIDEO"
+          ffprobe -v error -show_entries format=duration -of json "$VIDEO"
+          echo "Validated: $VIDEO"
       - name: Upload MP4 and source ledger
         uses: actions/upload-artifact@v4
         with:
