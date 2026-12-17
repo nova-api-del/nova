@@ -20,7 +20,12 @@ SOURCES = [
         "credit": "NOAA Ocean Exploration, 2019 Southeastern U.S. Deep-Sea Exploration"
     },
     {
-        "name": "One of My Favorites — NOAA Deep Connections 2019",
+        "name": "One of My Favorites — NOAA Deep Connections 2019 (HD)",
+        "url": "https://oceanexplorer.noaa.gov/wp-content/uploads/2025/05/one-of-my-favorites-1920x1080-1.mp4",
+        "credit": "NOAA Office of Ocean Exploration and Research, Deep Connections 2019"
+    },
+    {
+        "name": "One of My Favorites — NOAA Deep Connections 2019 (alternate HD)",
         "url": "https://oceanexplorer.noaa.gov/wp-content/uploads/2025/05/one-of-my-favorites-1920x1080-2.mp4",
         "credit": "NOAA Office of Ocean Exploration and Research, Deep Connections 2019"
     }
@@ -132,7 +137,7 @@ async def main():
 
     opening=OUT/"opening.jpg"
     make_opening_card(opening)
-    opening_seconds=3.5
+    opening_seconds=2.5
     opening_clip=OUT/"opening.mp4"
     run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-i",opening,
          "-t",f"{opening_seconds:.3f}","-vf",f"zoompan=z='min(zoom+0.00025,1.035)':d={int(opening_seconds*FPS)}:s=1920x1080:fps={FPS},fade=t=in:st=0:d=0.7,fade=t=out:st=2.8:d=0.7,format=yuv420p",
@@ -141,28 +146,36 @@ async def main():
     clips=[opening_clip]
     source_ledger=[]
     for i,(chapter,seconds) in enumerate(zip(CHAPTERS,durations)):
-        title,script,source_index,start=chapter
-        source_path,source_duration=source_paths[source_index]
-        # Different in-points prevent the same opening frames being repeated.
-        max_start=max(0,source_duration-min(seconds,source_duration-1))
-        offset=min(start,max_start)
-        clip=OUT/f"chapter_{i+1:02}.mp4"
-        vf=("scale=2000:-2:force_original_aspect_ratio=increase,"
-            "crop=1920:1080,"
-            "eq=contrast=1.08:saturation=0.82:brightness=-0.025,"
-            "unsharp=5:5:0.35:3:3:0.0,"
-            f"fade=t=in:st=0:d=0.65,fade=t=out:st={max(0,seconds-0.7):.3f}:d=0.7,"
-            "fps=30,format=yuv420p")
-        run(["ffmpeg","-hide_banner","-loglevel","error","-y","-stream_loop","-1","-ss",f"{offset:.3f}",
-             "-i",source_path,"-t",f"{seconds:.3f}","-vf",vf,"-an","-c:v","libx264",
-             "-preset","veryfast","-crf","18","-movflags","+faststart",clip])
-        clips.append(clip)
-        source_ledger.append({
-            "chapter":i+1,"title":title,"footage":SOURCES[source_index]["name"],
-            "source_url":SOURCES[source_index]["url"],"credit":SOURCES[source_index]["credit"],
-            "source_offset_seconds":round(offset,2),"chapter_duration_seconds":round(seconds,2)
-        })
-        print(f"Rendered chapter {i+1}/{len(CHAPTERS)}: {title}",flush=True)
+        title,script,_,_=chapter
+        # Editorial montage: short, varied shots instead of stretching one clip across a whole chapter.
+        shot_count=max(2,math.ceil(seconds/7.0))
+        remaining=seconds
+        for shot in range(shot_count):
+            shot_seconds=remaining/(shot_count-shot)
+            source_index=(i*2+shot)%len(source_paths)
+            source_path,source_duration=source_paths[source_index]
+            usable=max(1.0,source_duration-shot_seconds-0.5)
+            offset=(i*11.7+shot*8.3+3.0)%usable
+            clip=OUT/f"chapter_{i+1:02}_shot_{shot+1:02}.mp4"
+            vf=("scale=2048:-2:force_original_aspect_ratio=increase,"
+                "crop=1920:1080,"
+                "eq=contrast=1.10:saturation=0.88:brightness=-0.025,"
+                "unsharp=5:5:0.35:3:3:0.0,"
+                "zoompan=z='min(zoom+0.00018,1.035)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,"
+                f"fade=t=in:st=0:d=0.35,fade=t=out:st={max(0,shot_seconds-0.4):.3f}:d=0.4,"
+                "fps=30,format=yuv420p")
+            run(["ffmpeg","-hide_banner","-loglevel","error","-y","-stream_loop","-1","-ss",f"{offset:.3f}",
+                 "-i",source_path,"-t",f"{shot_seconds:.3f}","-vf",vf,"-an","-c:v","libx264",
+                 "-preset","veryfast","-crf","18","-movflags","+faststart",clip])
+            clips.append(clip)
+            source_ledger.append({
+                "chapter":i+1,"chapter_title":title,"shot":shot+1,
+                "footage":SOURCES[source_index]["name"],"source_url":SOURCES[source_index]["url"],
+                "credit":SOURCES[source_index]["credit"],"source_offset_seconds":round(offset,2),
+                "shot_duration_seconds":round(shot_seconds,2)
+            })
+            remaining-=shot_seconds
+        print(f"Edited chapter {i+1}/{len(CHAPTERS)} as {shot_count} distinct shots: {title}",flush=True)
 
     concat=OUT/"concat.txt"
     concat.write_text("".join(f"file '{p.resolve()}'\n" for p in clips),encoding="utf-8")
@@ -185,7 +198,7 @@ async def main():
         "duration_seconds":round(probe_duration(final),2),
         "resolution":"1920x1080","fps":FPS,
         "captions":"none — narration only; no stacked text",
-        "visual_approach":"Real NOAA anglerfish footage throughout; clean single opening title; no unrelated stock footage or repeated static photo cards.",
+        "visual_approach":"Fast-paced documentary montage built from short varied NOAA anglerfish footage shots, subtle camera motion, clean cuts and one brief opening title. No persistent labels, subtitles, text overlays or static photo cards.",
         "sources":source_ledger
     }
     (OUT/"sources_and_metadata.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
