@@ -32,7 +32,7 @@ jobs:
       - name: Validate MP4
         run: |
           test -s output/deep-unknown-preview/DEEP_UNKNOWN_Anglerfish_Cinematic_Preview.mp4
-          ffprobe -v error -show_entries format=duration -of json output/deep-unknown-preview/deep_unknown_anglerfish_preview.mp4
+          ffprobe -v error -show_entries format=duration -of json output/deep-unknown-preview/DEEP_UNKNOWN_Anglerfish_Cinematic_Preview.mp4
       - name: Upload MP4 and source ledger
         uses: actions/upload-artifact@v4
         with:
