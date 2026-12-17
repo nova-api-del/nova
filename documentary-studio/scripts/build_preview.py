@@ -63,6 +63,31 @@ def commons_asset(query: str, dest: Path):
             dest.unlink(missing_ok=True)
     raise RuntimeError("No usable Wikimedia Commons image found for: "+query)
 
+def nasa_asset(query: str, dest: Path):
+    api="https://images-api.nasa.gov/search"
+    terms=[" ".join(query.split()[:4]),"deep sea fish","ocean underwater"]
+    for term in dict.fromkeys(terms):
+        try:
+            r=requests.get(api,params={"q":term,"media_type":"image","page_size":30},
+                           headers={"User-Agent":UA},timeout=45)
+            r.raise_for_status()
+            for item in (r.json().get("collection") or {}).get("items") or []:
+                meta=(item.get("data") or [{}])[0]
+                link=next((x.get("href") for x in (item.get("links") or []) if x.get("rel")=="preview"),None)
+                if not link: continue
+                try:
+                    data=requests.get(link,headers={"User-Agent":UA},timeout=90); data.raise_for_status()
+                    if len(data.content)<12000: continue
+                    dest.write_bytes(data.content)
+                    with Image.open(dest) as im: im.verify()
+                    return {"file":meta.get("title",""),"url":link,"license":"NASA media; verify item credit",
+                            "artist":meta.get("photographer",""),"credit":"NASA"}
+                except Exception:
+                    dest.unlink(missing_ok=True)
+        except Exception:
+            pass
+    raise RuntimeError("No usable NASA image found for: "+query)
+
 def title_card(path: Path, title: str, index: int):
     im=Image.new("RGB",(W,H),(4,13,25)); d=ImageDraw.Draw(im)
     # layered ocean-blue light shafts
@@ -108,7 +133,11 @@ async def main_async():
             ledger.append({"scene":i,"title":title,"media_type":"real_video","url":url,"credit":credit})
         else:
             p=OUT/f"scene_{i:02}.jpg"
-            meta=commons_asset(query,p)
+            try:
+                meta=commons_asset(query,p)
+            except Exception as commons_error:
+                print(f"Wikimedia search fallback to NASA for scene {i}: {commons_error}",flush=True)
+                meta=nasa_asset(query,p)
             with Image.open(p) as im:
                 im.convert("RGB").resize((1920,1080),Image.Resampling.LANCZOS).save(p,"JPEG",quality=93)
             assets.append(p); ledger.append({"scene":i,"title":title,"media_type":"still_with_camera_motion",**meta})
