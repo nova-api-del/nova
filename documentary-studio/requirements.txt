@@ -1,0 +1,4 @@
+# Core validator uses only Python standard library.
+# Optional tools for later production stages:
+Pillow>=10.0
+edge-tts>=6.1
