@@ -25,7 +25,16 @@ SCENES = [
      "Studying these animals is difficult. They live far below ordinary diving depth, and bringing them to the surface can change the conditions they depend on. Cameras, remotely operated vehicles, and carefully designed research missions help scientists observe a world that remains largely hidden."),
     ("THE QUESTION REMAINS", "dark deep ocean blue marine snow underwater",
      "The anglerfish is not a monster from a myth. It is an example of evolution working with the limits of an extreme environment. In the deep ocean, even a small light can change the odds of survival. And beneath the darkness, there are still stories we have not learned how to see.")
+
 ]
+
+# Genuine motion footage: NOAA federal-government footage and a CC0 NOAA Okeanos clip.
+VIDEO_ASSETS = {
+    2: ("https://oceanexplorer.noaa.gov/wp-content/uploads/2019/11/dive12-anglerfish-640x360-1.mp4",
+        "NOAA Ocean Exploration, 2019 Southeastern U.S. Deep-sea Exploration (public-domain U.S. government work)"),
+    5: ("https://commons.wikimedia.org/wiki/Special:FilePath/Ex1402-dive11%20fish.webm",
+        "NOAA Okeanos Explorer; CC0 1.0, via Wikimedia Commons"),
+}
 
 def run(cmd):
     subprocess.run([str(x) for x in cmd], check=True)
@@ -85,11 +94,24 @@ async def main_async():
     OUT.mkdir(parents=True,exist_ok=True)
     assets=[]; ledger=[]
     for i,(title,query,narration) in enumerate(SCENES,1):
-        p=OUT/f"scene_{i:02}.jpg"
-        meta=commons_asset(query,p)
-        with Image.open(p) as im:
-            im.convert("RGB").resize((1920,1080),Image.Resampling.LANCZOS).save(p,"JPEG",quality=93)
-        assets.append(p); ledger.append({"scene":i,"title":title,**meta})
+        if i in VIDEO_ASSETS:
+            url, credit = VIDEO_ASSETS[i]
+            suffix = ".webm" if ".webm" in url.lower() else ".mp4"
+            p=OUT/f"scene_{i:02}{suffix}"
+            response=requests.get(url,headers={"User-Agent":UA},timeout=120); response.raise_for_status()
+            if len(response.content)<50000:
+                raise RuntimeError(f"Downloaded video is unexpectedly small: {url}")
+            p.write_bytes(response.content)
+            subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(p)],
+                           check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            assets.append(p)
+            ledger.append({"scene":i,"title":title,"media_type":"real_video","url":url,"credit":credit})
+        else:
+            p=OUT/f"scene_{i:02}.jpg"
+            meta=commons_asset(query,p)
+            with Image.open(p) as im:
+                im.convert("RGB").resize((1920,1080),Image.Resampling.LANCZOS).save(p,"JPEG",quality=93)
+            assets.append(p); ledger.append({"scene":i,"title":title,"media_type":"still_with_camera_motion",**meta})
         print(f"Asset {i}/{len(SCENES)}: {title}",flush=True)
     narration=" ".join(x[2] for x in SCENES)
     audio=OUT/"narration.mp3"
@@ -104,8 +126,12 @@ async def main_async():
     for i,img in enumerate(all_assets):
         clip=OUT/f"clip_{i:02}.mp4"; clips.append(clip)
         frames=max(1,int(seg_dur*FPS))
-        vf=f"scale=2200:-2,crop=1920:1080,zoompan=z='min(zoom+0.00035,1.09)':x='iw/2-(iw/zoom/2)+sin(on/100)*14':y='ih/2-(ih/zoom/2)':d={frames}:s=1920x1080:fps={FPS},format=yuv420p"
-        run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-i",img,"-t",f"{seg_dur:.3f}","-vf",vf,"-an","-c:v","libx264","-preset","veryfast","-crf","19",clip])
+        if img.suffix.lower() in {".mp4",".webm",".ogv"}:
+            vf=f"scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps={FPS},format=yuv420p"
+            run(["ffmpeg","-hide_banner","-loglevel","error","-y","-stream_loop","-1","-i",img,"-t",f"{seg_dur:.3f}","-vf",vf,"-an","-c:v","libx264","-preset","veryfast","-crf","19",clip])
+        else:
+            vf=f"scale=2200:-2,crop=1920:1080,zoompan=z='min(zoom+0.00035,1.09)':x='iw/2-(iw/zoom/2)+sin(on/100)*14':y='ih/2-(ih/zoom/2)':d={frames}:s=1920x1080:fps={FPS},format=yuv420p"
+            run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-i",img,"-t",f"{seg_dur:.3f}","-vf",vf,"-an","-c:v","libx264","-preset","veryfast","-crf","19",clip])
     concat=OUT/"concat.txt"
     concat.write_text("".join(f"file '{p.resolve()}'\n" for p in clips),encoding="utf-8")
     silent=OUT/"picture.mp4"
@@ -118,7 +144,7 @@ async def main_async():
          "-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",final])
     meta={"title":"A Creature That Hunts in the Dark","channel":"DEEP UNKNOWN","duration_seconds":round(probe(final),2),
           "resolution":"1920x1080","fps":FPS,"scenes":ledger,"narration_voice":"en-US-GuyNeural",
-          "visual_note":"Animated camera movement over licensed Wikimedia Commons still images; not original AI video footage."}
+          "visual_note":"Includes genuine NOAA underwater video clips plus licensed Wikimedia Commons stills with animated camera movement; not AI-generated video."}
     (OUT/"sources_and_metadata.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
     print(json.dumps(meta,indent=2),flush=True)
 
