@@ -1,0 +1,38 @@
+{
+  "title": "A Creature That Hunts in the Dark",
+  "slug": "001_anglerfish",
+  "language": "en",
+  "target_minutes": 13,
+  "resolution": "1920x1080",
+  "fps": 30,
+  "presenter": {
+    "enabled": true,
+    "character": "documentary-studio/avatar/CHARACTER_BIBLE.md",
+    "screen_time_target_percent": 15
+  },
+  "scenes": [
+    {
+      "id": "cold_open",
+      "narration": "Imagine living in a world where sunlight has never reached you. Then imagine carrying your own light… and using it as a trap.",
+      "visual": "assets/001_anglerfish/deep_ocean_opening.mp4",
+      "presenter": true,
+      "caption": "A LIGHT IN THE DARK"
+    },
+    {
+      "id": "the_descent",
+      "narration": "The deeper we travel, the less familiar the ocean becomes. Sunlight fades, pressure rises, and food becomes harder to find.",
+      "visual": "assets/001_anglerfish/ocean_descent.mp4",
+      "presenter": false,
+      "caption": "THE DEEP OCEAN"
+    },
+    {
+      "id": "the_lure",
+      "narration": "For some anglerfish, a small luminous lure can bring curious prey within striking distance.",
+      "visual": "assets/001_anglerfish/anglerfish_lure_diagram.mp4",
+      "presenter": true,
+      "caption": "A LIVING LURE"
+    }
+  ],
+  "source_ledger": "episodes/001_anglerfish/sources.csv",
+  "output": "output/001_anglerfish.mp4"
+}
