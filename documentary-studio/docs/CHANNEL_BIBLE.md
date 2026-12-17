@@ -24,14 +24,14 @@ Every episode opens a door into a world most people have never truly seen. The s
 - Introduce a new visual or meaningful reveal every 5–12 seconds.
 - Use open loops sparingly and resolve them later.
 - Avoid repeating the narration in on-screen text.
-- Mix wide establishing shots, macro details, maps, timelines, diagrams, reconstructions, and presenter moments.
-- The presenter should guide the viewer, not dominate every scene.
+- Mix wide establishing shots, macro details, maps, timelines, diagrams, reconstructions, and scene-specific animated sequences.
+- No permanent presenter or recurring avatar. Let each episode's subject determine the visual cast and point of view.
 - Every chapter should add new information; no padding to hit runtime.
 
 ## Accuracy and rights
 - Maintain a source ledger for every factual section.
 - Prefer peer-reviewed research, museums, universities, government/science agencies, and original historical documents.
-- Mark reconstructions as reconstructions; never present AI imagery as documentary evidence.
+- Mark reconstructions and AI-generated scenes clearly; never present them as documentary evidence or authentic archival footage.
 - Check each asset's license, attribution requirements, and permitted use.
 - Do not invent quotations, dates, statistics, or expert statements.
 - Separate established facts, plausible interpretations, and unresolved questions.
@@ -46,4 +46,4 @@ Every episode opens a door into a world most people have never truly seen. The s
 - 16:9, 1920x1080 final master.
 - Deep navy/charcoal base with restrained cyan and amber accents.
 - Cinematic lighting, volumetric atmosphere, realistic environments, readable maps and diagrams.
-- Presenter design remains consistent across all episodes.
+- Typography, color grade, and sound identity remain consistent; characters and visual subjects are chosen per episode, not fixed across the channel.
