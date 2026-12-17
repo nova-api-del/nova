@@ -1,181 +1,195 @@
 #!/usr/bin/env python3
-"""Build a short, free-first DEEP UNKNOWN anglerfish documentary preview."""
+"""Cinematic DEEP UNKNOWN anglerfish preview: real NOAA footage, clean titles, no subtitles."""
 from __future__ import annotations
-import asyncio, json, re, subprocess, textwrap
+import asyncio, json, math, subprocess
 from pathlib import Path
-from urllib.parse import quote
 import requests
 import edge_tts
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "output" / "deep-unknown-preview"
 W, H, FPS = 1920, 1080, 30
-UA = "DeepUnknownDocumentary/1.0 (educational preview)"
-SCENES = [
-    ("THE WORLD BELOW", "deep sea ocean twilight zone underwater sunlight rays",
-     "For most of human history, the deep ocean was a place we could imagine, but barely see. Sunlight fades above it. The water grows colder. And the pressure becomes powerful enough to destroy machines that were not built for this world."),
-    ("A LIGHT IN THE DARK", "anglerfish deep sea bioluminescent lure",
-     "Yet life survives here in extraordinary forms. Among the strangest is the anglerfish. In some species, a modified spine extends from the head and ends in a glowing lure. In a world where food can be rare, that tiny light can become a deadly invitation."),
-    ("THE PERFECT AMBUSH", "anglerfish open mouth teeth underwater",
-     "The lure does not work like a lamp simply lighting the way. It is part of a hunting strategy. A curious animal approaches the glow, comes close enough, and the anglerfish can strike with a sudden opening of its jaws."),
-    ("LIGHT MADE BY LIFE", "bioluminescent deep sea jellyfish glowing",
-     "The light itself is called bioluminescence. It comes from chemistry, not fire or electricity. In some anglerfish, luminous bacteria live in the lure. The exact arrangement differs between groups, which is why scientists are careful not to describe every anglerfish as if it were the same animal."),
-    ("A WORLD OF EXTREMES", "deep sea research submersible ocean trench",
-     "Studying these animals is difficult. They live far below ordinary diving depth, and bringing them to the surface can change the conditions they depend on. Cameras, remotely operated vehicles, and carefully designed research missions help scientists observe a world that remains largely hidden."),
-    ("THE QUESTION REMAINS", "dark deep ocean blue marine snow underwater",
-     "The anglerfish is not a monster from a myth. It is an example of evolution working with the limits of an extreme environment. In the deep ocean, even a small light can change the odds of survival. And beneath the darkness, there are still stories we have not learned how to see.")
+UA = "DEEP-UNKNOWN-documentary/2.0"
 
+# Both clips are published by NOAA Ocean Exploration and are specifically about anglerfish.
+SOURCES = [
+    {
+        "name": "Schaefer's Anglerfish — NOAA Ocean Exploration, 2019 Southeastern U.S. Deep-Sea Exploration",
+        "url": "https://oceanexplorer.noaa.gov/wp-content/uploads/2019/11/dive12-anglerfish-1280x720-1.mp4",
+        "credit": "NOAA Ocean Exploration, 2019 Southeastern U.S. Deep-Sea Exploration"
+    },
+    {
+        "name": "One of My Favorites — NOAA Deep Connections 2019",
+        "url": "https://oceanexplorer.noaa.gov/wp-content/uploads/2025/05/one-of-my-favorites-1920x1080-2.mp4",
+        "credit": "NOAA Office of Ocean Exploration and Research, Deep Connections 2019"
+    }
 ]
 
-# Genuine motion footage: NOAA federal-government footage and a CC0 NOAA Okeanos clip.
-VIDEO_ASSETS = {
-    2: ("https://oceanexplorer.noaa.gov/wp-content/uploads/2019/11/dive12-anglerfish-640x360-1.mp4",
-        "NOAA Ocean Exploration, 2019 Southeastern U.S. Deep-sea Exploration (public-domain U.S. government work)"),
-    5: ("https://commons.wikimedia.org/wiki/Special:FilePath/Ex1402-dive11%20fish.webm",
-        "NOAA Okeanos Explorer; CC0 1.0, via Wikimedia Commons"),
-}
+# Each chapter has its own narration and a selected part of genuine anglerfish footage.
+CHAPTERS = [
+    ("THE WORLD WITHOUT SUNLIGHT",
+     "Imagine descending into an ocean where the last traces of sunlight disappear. The blue above you becomes black. The pressure rises. And life has to solve a problem that almost nothing on the surface can understand: how do you find food when you cannot see it coming?",
+     0, 0.0),
+    ("A FISH BUILT FOR THE DARK",
+     "This is an anglerfish. The name describes a remarkable group of fish, not just one species. Some live on the seafloor. Others drift through the open water. Their bodies can look almost unreal, but every strange feature has a purpose in an environment where every meal matters.",
+     1, 0.0),
+    ("THE LIGHT THAT ATTRACTS",
+     "In some deep-sea anglerfish, a modified fin ray grows from the head like a fishing rod. At its tip is a structure called the esca. In certain species, bacteria living there produce light. The fish does not need to chase every meal. It can wait, and let curiosity bring prey closer.",
+     1, 7.0),
+    ("WAITING FOR THE WRONG MOVE",
+     "The lure is not a flashlight. It is bait. A small animal sees a point of light in the darkness and approaches. The anglerfish stays still until the distance is small enough. Then its enormous mouth opens, drawing water and prey inward in a sudden ambush.",
+     0, 8.0),
+    ("NOT ALL ANGLERFISH ARE THE SAME",
+     "There are more than two hundred known species in the anglerfish order, and their shapes and hunting strategies vary. Not every anglerfish has the familiar glowing lure. Some use different lures, some live on the bottom, and some have adaptations that are easy to miss until a research camera gets close.",
+     0, 16.0),
+    ("A RARE GLIMPSE",
+     "These encounters are difficult to film. Deep-sea research vehicles must descend through darkness, withstand immense pressure, and use lights without disturbing the scene more than necessary. Each clear observation can reveal behavior that scientists could not learn from a specimen alone.",
+     1, 18.0),
+    ("THE DARKNESS IS THEIR WORLD",
+     "To us, the deep ocean looks empty and hostile. To an anglerfish, it is home. Its strange lure, patient hunting, and unusual body are not accidents. They are solutions shaped by evolution. And the deeper we look, the more we discover that darkness is full of life.",
+     0, 24.0)
+]
 
-def run(cmd):
-    subprocess.run([str(x) for x in cmd], check=True)
+def run(args):
+    subprocess.run([str(x) for x in args], check=True)
 
-def commons_asset(query: str, dest: Path):
-    api = "https://commons.wikimedia.org/w/api.php"
-    params = {"action":"query","format":"json","generator":"search","gsrsearch":query+" filetype:bitmap",
-              "gsrnamespace":6,"gsrlimit":30,"prop":"imageinfo","iiprop":"url|extmetadata","iiurlwidth":1920}
-    r=requests.get(api,params=params,headers={"User-Agent":UA},timeout=40); r.raise_for_status()
-    pages=(r.json().get("query") or {}).get("pages") or {}
-    for page in pages.values():
-        info=(page.get("imageinfo") or [{}])[0]
-        url=info.get("thumburl") or info.get("url")
-        if not url: continue
-        try:
-            data=requests.get(url,headers={"User-Agent":UA},timeout=90); data.raise_for_status()
-            if len(data.content)<12000: continue
-            dest.write_bytes(data.content)
-            with Image.open(dest) as im: im.verify()
-            meta=info.get("extmetadata") or {}
-            def clean(k):
-                return re.sub(r"<[^>]+>","",str((meta.get(k) or {}).get("value",""))).strip()
-            return {"file":page.get("title",""),"url":url,"license":clean("LicenseShortName"),
-                    "artist":clean("Artist"),"credit":clean("Credit")}
-        except Exception:
-            dest.unlink(missing_ok=True)
-    raise RuntimeError("No usable Wikimedia Commons image found for: "+query)
+def probe_duration(path: Path) -> float:
+    value = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        text=True
+    ).strip()
+    return float(value)
 
-def nasa_asset(query: str, dest: Path):
-    api="https://images-api.nasa.gov/search"
-    terms=[" ".join(query.split()[:4]),"deep sea fish","ocean underwater"]
-    for term in dict.fromkeys(terms):
-        try:
-            r=requests.get(api,params={"q":term,"media_type":"image","page_size":30},
-                           headers={"User-Agent":UA},timeout=45)
-            r.raise_for_status()
-            for item in (r.json().get("collection") or {}).get("items") or []:
-                meta=(item.get("data") or [{}])[0]
-                link=next((x.get("href") for x in (item.get("links") or []) if x.get("rel")=="preview"),None)
-                if not link: continue
-                try:
-                    data=requests.get(link,headers={"User-Agent":UA},timeout=90); data.raise_for_status()
-                    if len(data.content)<12000: continue
-                    dest.write_bytes(data.content)
-                    with Image.open(dest) as im: im.verify()
-                    return {"file":meta.get("title",""),"url":link,"license":"NASA media; verify item credit",
-                            "artist":meta.get("photographer",""),"credit":"NASA"}
-                except Exception:
-                    dest.unlink(missing_ok=True)
-        except Exception:
-            pass
-    raise RuntimeError("No usable NASA image found for: "+query)
+def download_sources():
+    paths=[]
+    for i, source in enumerate(SOURCES):
+        path=OUT / f"noaa_anglerfish_{i+1}.mp4"
+        response=requests.get(source["url"], headers={"User-Agent":UA}, timeout=180)
+        response.raise_for_status()
+        if len(response.content) < 100_000:
+            raise RuntimeError(f"NOAA video download was unexpectedly small: {source['url']}")
+        path.write_bytes(response.content)
+        duration=probe_duration(path)
+        if duration < 8:
+            raise RuntimeError(f"NOAA video is too short to edit: {source['url']}")
+        paths.append((path,duration))
+        print(f"Downloaded verified NOAA anglerfish footage {i+1}: {duration:.1f}s", flush=True)
+    return paths
 
-def title_card(path: Path, title: str, index: int):
-    im=Image.new("RGB",(W,H),(4,13,25)); d=ImageDraw.Draw(im)
-    # layered ocean-blue light shafts
-    for x in range(120, W, 260):
-        d.polygon([(x,0),(x+90,0),(x+340,H),(x+170,H)],fill=(7,28,48))
+def make_opening_card(path: Path):
+    # Restrained title treatment: one opening title only, no stacked captions or persistent labels.
+    im=Image.new("RGB",(W,H),(2,10,19))
+    px=im.load()
+    for y in range(H):
+        for x in range(W):
+            glow=max(0,1-math.sqrt(((x-W*0.53)/(W*0.8))**2+((y-H*0.62)/(H*0.9))**2))
+            v=int(2+12*glow)
+            px[x,y]=(1,v, min(34,v+17))
+    d=ImageDraw.Draw(im)
     try:
-        big=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",82)
-        small=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",30)
+        title=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",74)
+        brand=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",24)
     except OSError:
-        big=small=ImageFont.load_default()
-    d.text((110, H-310), title, font=big, fill=(235,246,255), stroke_width=2, stroke_fill=(0,0,0))
-    d.text((115,H-205), "DEEP UNKNOWN  /  FIELD NOTE 001",font=small,fill=(85,207,224))
-    im.save(path,quality=94)
+        title=brand=ImageFont.load_default()
+    d.text((120,735),"A CREATURE THAT HUNTS",font=title,fill=(239,247,251))
+    d.text((120,820),"IN THE DARK",font=title,fill=(102,220,232))
+    d.line((122,930,430,930),fill=(77,190,208),width=4)
+    d.text((122,955),"DEEP UNKNOWN",font=brand,fill=(166,197,211))
+    im=im.filter(ImageFilter.GaussianBlur(0.25))
+    im.save(path,quality=95)
 
-def make_srt(path: Path, total: float):
-    sentences=[s.strip() for _,_,p in SCENES for s in re.split(r"(?<=[.!?])\s+",p) if s.strip()]
-    weights=[max(1,len(re.findall(r"\w+",s))) for s in sentences]
-    allw=sum(weights); t=0.0; rows=[]
-    def stamp(v):
-        ms=int(v*1000); h=ms//3600000; m=(ms//60000)%60; sec=(ms//1000)%60; milli=ms%1000
-        return f"{h:02}:{m:02}:{sec:02},{milli:03}"
-    for i,(s,w) in enumerate(zip(sentences,weights),1):
-        dur=total*w/allw
-        rows += [str(i),f"{stamp(t)} --> {stamp(min(total,t+dur))}",s,""]
-        t+=dur
-    path.write_text("\n".join(rows),encoding="utf-8")
+def make_ambient_audio(path: Path, duration: float):
+    # Original, generated low-volume ambient bed; no third-party music.
+    import wave, struct, random
+    rate=44100
+    frames=int(rate*duration)
+    random.seed(19)
+    with wave.open(str(path),"wb") as wav:
+        wav.setnchannels(2); wav.setsampwidth(2); wav.setframerate(rate)
+        chunk=44100
+        for start in range(0,frames,chunk):
+            out=bytearray()
+            for n in range(start,min(start+chunk,frames)):
+                t=n/rate
+                fade=min(1.0,t/3.0,(duration-t)/4.0)
+                slow=math.sin(2*math.pi*43*t)*0.012 + math.sin(2*math.pi*57*t)*0.008
+                pulse=(0.5+0.5*math.sin(2*math.pi*0.12*t))*0.004
+                v=max(-0.04,min(0.04,(slow+pulse)*max(0,fade)))
+                sample=int(v*32767)
+                out.extend(struct.pack("<hh",sample,sample))
+            wav.writeframes(out)
 
-async def main_async():
+async def main():
     OUT.mkdir(parents=True,exist_ok=True)
-    assets=[]; ledger=[]
-    for i,(title,query,narration) in enumerate(SCENES,1):
-        if i in VIDEO_ASSETS:
-            url, credit = VIDEO_ASSETS[i]
-            suffix = ".webm" if ".webm" in url.lower() else ".mp4"
-            p=OUT/f"scene_{i:02}{suffix}"
-            response=requests.get(url,headers={"User-Agent":UA},timeout=120); response.raise_for_status()
-            if len(response.content)<50000:
-                raise RuntimeError(f"Downloaded video is unexpectedly small: {url}")
-            p.write_bytes(response.content)
-            subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(p)],
-                           check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
-            assets.append(p)
-            ledger.append({"scene":i,"title":title,"media_type":"real_video","url":url,"credit":credit})
-        else:
-            p=OUT/f"scene_{i:02}.jpg"
-            try:
-                meta=commons_asset(query,p)
-            except Exception as commons_error:
-                print(f"Wikimedia search fallback to NASA for scene {i}: {commons_error}",flush=True)
-                meta=nasa_asset(query,p)
-            with Image.open(p) as im:
-                im.convert("RGB").resize((1920,1080),Image.Resampling.LANCZOS).save(p,"JPEG",quality=93)
-            assets.append(p); ledger.append({"scene":i,"title":title,"media_type":"still_with_camera_motion",**meta})
-        print(f"Asset {i}/{len(SCENES)}: {title}",flush=True)
-    narration=" ".join(x[2] for x in SCENES)
-    audio=OUT/"narration.mp3"
-    await edge_tts.Communicate(narration,"en-US-GuyNeural",rate="-8%",volume="+0%").save(str(audio))
-    probe=lambda p: float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(p)],text=True).strip())
-    duration=probe(audio)
-    # Create a restrained title card, then animated scene clips with gentle camera movement.
-    card=OUT/"opening.jpg"; title_card(card,"A CREATURE THAT HUNTS IN THE DARK",1)
-    clips=[]
-    all_assets=[card]+assets
-    seg_dur=duration/len(all_assets)
-    for i,img in enumerate(all_assets):
-        clip=OUT/f"clip_{i:02}.mp4"; clips.append(clip)
-        frames=max(1,int(seg_dur*FPS))
-        if img.suffix.lower() in {".mp4",".webm",".ogv"}:
-            vf=f"scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps={FPS},format=yuv420p"
-            run(["ffmpeg","-hide_banner","-loglevel","error","-y","-stream_loop","-1","-i",img,"-t",f"{seg_dur:.3f}","-vf",vf,"-an","-c:v","libx264","-preset","veryfast","-crf","19",clip])
-        else:
-            vf=f"scale=2200:-2,crop=1920:1080,zoompan=z='min(zoom+0.00035,1.09)':x='iw/2-(iw/zoom/2)+sin(on/100)*14':y='ih/2-(ih/zoom/2)':d={frames}:s=1920x1080:fps={FPS},format=yuv420p"
-            run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-i",img,"-t",f"{seg_dur:.3f}","-vf",vf,"-an","-c:v","libx264","-preset","veryfast","-crf","19",clip])
+    source_paths=download_sources()
+    narration=" ".join(ch[1] for ch in CHAPTERS)
+    voice=OUT/"narration.mp3"
+    await edge_tts.Communicate(narration,"en-US-GuyNeural",rate="-5%",volume="+0%").save(str(voice))
+    total=probe_duration(voice)
+    weights=[len(ch[1].split()) for ch in CHAPTERS]
+    durations=[total*w/sum(weights) for w in weights]
+
+    opening=OUT/"opening.jpg"
+    make_opening_card(opening)
+    opening_seconds=3.5
+    opening_clip=OUT/"opening.mp4"
+    run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-i",opening,
+         "-t",f"{opening_seconds:.3f}","-vf",f"zoompan=z='min(zoom+0.00025,1.035)':d={int(opening_seconds*FPS)}:s=1920x1080:fps={FPS},fade=t=in:st=0:d=0.7,fade=t=out:st=2.8:d=0.7,format=yuv420p",
+         "-an","-c:v","libx264","-preset","veryfast","-crf","18",opening_clip])
+
+    clips=[opening_clip]
+    source_ledger=[]
+    for i,(chapter,seconds) in enumerate(zip(CHAPTERS,durations)):
+        title,script,source_index,start=chapter
+        source_path,source_duration=source_paths[source_index]
+        # Different in-points prevent the same opening frames being repeated.
+        max_start=max(0,source_duration-min(seconds,source_duration-1))
+        offset=min(start,max_start)
+        clip=OUT/f"chapter_{i+1:02}.mp4"
+        vf=("scale=2000:-2:force_original_aspect_ratio=increase,"
+            "crop=1920:1080,"
+            "eq=contrast=1.08:saturation=0.82:brightness=-0.025,"
+            "unsharp=5:5:0.35:3:3:0.0,"
+            f"fade=t=in:st=0:d=0.65,fade=t=out:st={max(0,seconds-0.7):.3f}:d=0.7,"
+            "fps=30,format=yuv420p")
+        run(["ffmpeg","-hide_banner","-loglevel","error","-y","-stream_loop","-1","-ss",f"{offset:.3f}",
+             "-i",source_path,"-t",f"{seconds:.3f}","-vf",vf,"-an","-c:v","libx264",
+             "-preset","veryfast","-crf","18","-movflags","+faststart",clip])
+        clips.append(clip)
+        source_ledger.append({
+            "chapter":i+1,"title":title,"footage":SOURCES[source_index]["name"],
+            "source_url":SOURCES[source_index]["url"],"credit":SOURCES[source_index]["credit"],
+            "source_offset_seconds":round(offset,2),"chapter_duration_seconds":round(seconds,2)
+        })
+        print(f"Rendered chapter {i+1}/{len(CHAPTERS)}: {title}",flush=True)
+
     concat=OUT/"concat.txt"
     concat.write_text("".join(f"file '{p.resolve()}'\n" for p in clips),encoding="utf-8")
-    silent=OUT/"picture.mp4"
-    run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",concat,"-c","copy",silent])
-    srt=OUT/"captions.srt"; make_srt(srt,duration)
-    final=OUT/"deep_unknown_anglerfish_preview.mp4"
-    run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",silent,"-i",audio,
-         "-vf",f"subtitles={srt}:force_style='FontName=DejaVu Sans,FontSize=24,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'",
-         "-map","0:v:0","-map","1:a:0","-t",f"{duration:.3f}","-c:v","libx264","-preset","veryfast","-crf","19",
-         "-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",final])
-    meta={"title":"A Creature That Hunts in the Dark","channel":"DEEP UNKNOWN","duration_seconds":round(probe(final),2),
-          "resolution":"1920x1080","fps":FPS,"scenes":ledger,"narration_voice":"en-US-GuyNeural",
-          "visual_note":"Includes genuine NOAA underwater video clips plus licensed Wikimedia Commons stills with animated camera movement; not AI-generated video."}
+    picture=OUT/"picture.mp4"
+    run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",concat,
+         "-c","copy","-movflags","+faststart",picture])
+
+    # Narration stays dominant; subtle original ambient bed sits far below it.
+    ambience=OUT/"ambient.wav"
+    make_ambient_audio(ambience,total+opening_seconds)
+    final=OUT/"DEEP_UNKNOWN_Anglerfish_Cinematic_Preview.mp4"
+    run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",picture,"-i",voice,"-i",ambience,
+         "-filter_complex","[1:a]adelay=3500|3500,volume=1.0[voice];[2:a]volume=0.22[amb];[voice][amb]amix=inputs=2:duration=first:dropout_transition=2[a]",
+         "-map","0:v:0","-map","[a]","-t",f"{total+opening_seconds:.3f}",
+         "-c:v","copy","-c:a","aac","-b:a","192k","-movflags","+faststart",final])
+
+    meta={
+        "title":"A Creature That Hunts in the Dark",
+        "channel":"DEEP UNKNOWN",
+        "duration_seconds":round(probe_duration(final),2),
+        "resolution":"1920x1080","fps":FPS,
+        "captions":"none — narration only; no stacked text",
+        "visual_approach":"Real NOAA anglerfish footage throughout; clean single opening title; no unrelated stock footage or repeated static photo cards.",
+        "sources":source_ledger
+    }
     (OUT/"sources_and_metadata.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
     print(json.dumps(meta,indent=2),flush=True)
 
 if __name__=="__main__":
-    asyncio.run(main_async())
+    asyncio.run(main())
