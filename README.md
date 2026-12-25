@@ -1,32 +1,73 @@
-# Nova — Daily Shorts Automation
+# NOVA Voice Clone
 
-This repository generates one English vertical YouTube Short each day using Edge TTS (no paid voice API key), Pillow-generated visual cards, FFmpeg, and GitHub Actions. The scheduled build runs at 19:00 Asia/Baghdad.
+A Telegram voice-cloning bot powered by **VoxCPM2**. Send a clean reference recording, confirm that you own the voice or have permission to use it, then send text and receive generated speech as MP3.
 
-## Run
-Open **Actions → Nova Daily Short → Run workflow**. The MP4 and metadata are uploaded as a workflow artifact for 7 days.
+## Why VoxCPM2?
 
-## Publishing limitation
-The workflow currently generates a Short; it does not publish it to YouTube or Metricool. A GitHub artifact is not a public media URL, and no YouTube OAuth or Metricool publishing credential is configured. Automatic publishing must be added and tested before claiming it is live.
+- Supports Arabic and English among 30 languages.
+- Supports short-reference voice cloning and optional reference transcript for higher-fidelity continuation cloning.
+- Generates 48 kHz audio.
+- Apache-2.0 model/code license (review all upstream notices before redistribution).
 
-## Content
-The generator rotates through a small set of English educational scripts and original graphic cards. Expand `TOPICS` in `scripts/generate_short.py` to add topics. Verify factual claims before publication.
+Official model: https://github.com/OpenBMB/VoxCPM  
+Model card: https://huggingface.co/openbmb/VoxCPM2
 
+## Important hardware requirement
 
-## Nova Shorts Factory (current pipeline)
+VoxCPM2 is a 2B-parameter model and the official project lists about **8 GB VRAM** for the standard setup. This bot is designed for a Linux machine with an NVIDIA GPU, CUDA 12+, Python 3.10–3.12, and FFmpeg.
 
-The `Nova Shorts Factory` workflow builds six vertical videos, adds English voice-over and burned-in timed captions, validates the rendered video/audio streams, and uploads both workflow artifacts and downloadable GitHub Release assets. It rotates the topic set between days to reduce immediate repetition. Release assets can be used as public media URLs when scheduling through a connected publishing service.
+**GitHub Actions free runners are not a suitable always-on GPU host.** This repository contains the bot and setup files; it does not provide free permanent GPU hosting. You can test on a temporary GPU notebook, but a continuously available Telegram bot needs an always-on GPU machine or hosted GPU service.
 
-The factory does **not** itself authenticate to YouTube or TikTok. Publishing is a separate step through the connected Metricool accounts or a properly configured platform API. Never store access tokens in source files; use repository Actions secrets.
+## Setup
 
+1. Create a Telegram bot with BotFather and copy its token.
+2. On a Linux NVIDIA GPU machine, install Python 3.10–3.12, CUDA 12+, and FFmpeg.
+3. Clone this repository and install dependencies:
 
-## Original AI-image long-form documentaries (no Pollinations key)
+```bash
+sudo apt-get update && sudo apt-get install -y ffmpeg
+python -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install torch --index-url https://download.pytorch.org/whl/cu126
+pip install -r requirements.txt
+```
 
-The long-form pipeline now uses **Tongyi-MAI/Z-Image-Turbo** directly through Diffusers on a free Kaggle GPU notebook. It does not use FLUX, Pollinations, or a paid image-generation API.
+4. Set the bot token:
 
-1. Open `notebooks/nova-z-image-turbo-kaggle.ipynb` in Kaggle (or import the notebook from this repository).
-2. In Kaggle Notebook settings, enable **Internet** and select **GPU** under Accelerator. Free GPU availability and quotas are controlled by Kaggle; a queue may apply.
-3. Run all cells. The notebook downloads the open Z-Image Turbo model, generates 15 original 1024×576 images, and creates `nova_ai_frames.zip`.
-4. Download that ZIP and upload it to this repository at `input/ai_frames.zip` (create the `input` folder if needed).
-5. The **Nova AI Image Documentary Render** workflow starts automatically. It creates the five-minute 1080p video, English voice-over, animated camera movement, and synchronized coloured captions. Download the MP4 from the workflow Artifacts.
+```bash
+export TELEGRAM_BOT_TOKEN="YOUR_BOT_TOKEN"
+python bot.py
+```
 
-The Kaggle GPU stage is the only step that needs a GPU. GitHub Actions performs the final video assembly on a CPU runner. No API key or paid API is required; Kaggle's free GPU quota and availability are not guaranteed. The render workflow refuses to substitute stock images: it verifies that all 15 scenes came from Z-Image Turbo.
+The first start downloads VoxCPM2 model weights from Hugging Face. Allow several GB of disk space and enough GPU memory.
+
+## Telegram commands
+
+- `/start` — instructions and available commands.
+- `/consent` — confirm that the reference voice is yours or you have explicit permission to clone it.
+- `/setvoice` — start voice setup, then send an audio or voice message.
+- `/transcript` — save the exact words spoken in your reference recording. Optional, but recommended for higher-fidelity cloning.
+- `/speak Your text here` — generate speech using your saved voice.
+- `/deletevoice` — delete your saved reference audio and transcript from this bot's local storage.
+
+Send a clean recording (ideally 10–30 seconds, one speaker, no music or background noise). The transcript must match the recording exactly. You can generate Arabic or English speech; dialect quality depends on the reference and the model.
+
+## Privacy and responsible use
+
+- The bot requires an explicit consent confirmation before accepting a voice reference.
+- Clone only your own voice or a voice for which you have clear permission.
+- Never use generated audio for fraud, impersonation, harassment, or misleading people.
+- Reference audio and transcripts are stored locally under `data/users/` on the machine running the bot. Protect that machine and its backups.
+- Telegram messages and generated audio are processed through Telegram's service.
+- Use `/deletevoice` to remove the locally stored reference and transcript.
+
+## Configuration
+
+- `TELEGRAM_BOT_TOKEN` — required Telegram bot token.
+- `VOXCPM_MODEL` — optional model ID; defaults to `openbmb/VoxCPM2`.
+- `OUTPUT_DIR` — optional output directory; defaults to `data`.
+
+## Project scope
+
+This repository is now dedicated to voice cloning. Video-generation scripts, video workflows, and unrelated project files were removed from the current main-branch tree.
