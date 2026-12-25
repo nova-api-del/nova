@@ -1,4 +1,4 @@
-voxcpm>=0.1.0
-python-telegram-bot>=21.0,<23.0
+TTS==0.22.0
+requests>=2.31.0
 soundfile>=0.12.1
-numpy>=1.26
+cryptography>=42.0.0
