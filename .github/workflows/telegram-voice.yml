@@ -23,7 +23,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .nova_state.enc
-          key: nova-state-\${{ github.run_id }}
+          key: nova-state-${{ github.run_id }}
           restore-keys: |
             nova-state-
 
@@ -53,7 +53,7 @@ jobs:
 
       - name: Poll Telegram and process requests
         env:
-          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           COQUI_TOS_AGREED: "1"
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
