@@ -105,7 +105,7 @@ def handle_message(message, state):
     u = user_state(state, user_id)
     text = (message.get("text") or "").strip()
     if text.startswith("/start"):
-        send(chat_id, "🎙️ بوت استنساخ الصوت\\n\\nأرسل /consent لتأكيد أن الصوت لك أو لديك إذن. ثم أرسل عينة 6–30 ثانية، واختر الجديدة أو السابقة، وبعدها أرسل النص لأعيده MP3.\\nالأوامر: /consent /status /deletevoice")
+        send(chat_id, "🎙️ بوت استنساخ الصوت\n\nأرسل /consent لتأكيد أن الصوت لك أو لديك إذن. ثم أرسل عينة 6–30 ثانية، واختر الجديدة أو السابقة، وبعدها أرسل النص لأعيده MP3.\nالأوامر: /consent /status /deletevoice")
         return
     if text.startswith("/consent"):
         u["consent"] = True
@@ -146,6 +146,9 @@ def handle_message(message, state):
                         data={"chat_id":chat_id,"title":"NOVA Voice Clone"},
                         files={"audio":("nova_voice_clone.mp3",audio_file,"audio/mpeg")}, timeout=180)
                 response.raise_for_status()
+                result = response.json()
+                if not result.get("ok"):
+                    raise RuntimeError("Telegram sendAudio failed: " + str(result))
         except Exception as exc:
             log.exception("Generation failed")
             send(chat_id, "تعذر إنشاء الصوت على المشغّل المجاني. جرّب نصاً أقصر أو عينة أوضح. " + str(exc)[:160])
